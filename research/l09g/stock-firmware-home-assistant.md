@@ -1,5 +1,7 @@
 # L09G: Home Assistant voice satellite + Squeezelite on the stock firmware
 
+Author: @radu4u
+
 This page documents a **manual** setup that turns an L09G (Xiaomi Mi Smart Speaker, Global,
 Google Assistant) into a local Home Assistant device **without reflashing**:
 
