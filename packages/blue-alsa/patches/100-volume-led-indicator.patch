@@ -1,0 +1,71 @@
+--- a/utils/aplay/alsa-mixer.c
++++ b/utils/aplay/alsa-mixer.c
+@@ -10,18 +10,37 @@
+ #include <errno.h>
+ #include <math.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
++#include <time.h>
++#include <unistd.h>
+ 
+ #include "shared/log.h"
+ 
++static uint64_t get_monotonic_ms(void) {
++	struct timespec ts;
++	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
++		return 0;
++	return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static uint64_t last_set_volume_ms = 0;
++
+ static int alsa_mixer_elem_callback(snd_mixer_elem_t *elem, unsigned int mask) {
+ 	struct alsa_mixer *mixer = snd_mixer_elem_get_callback_private(elem);
+ 	if (mask == SND_CTL_EVENT_MASK_REMOVE)
+ 		/* The element has been removed and cannot
+ 		 * now be used - we must close the mixer. */
+ 		 return -1;
+-	if (mask & SND_CTL_EVENT_MASK_VALUE)
+-		mixer->event_handler(mixer->event_handler_userdata);
++	if (mask & SND_CTL_EVENT_MASK_VALUE) {
++		static uint64_t last_cb_ms = 0;
++		uint64_t now = get_monotonic_ms();
++		/* Ignore ALSA echo for 300ms after phone volume change, throttle hardware buttons to 150ms */
++		if (now - last_set_volume_ms >= 300 && now - last_cb_ms >= 150) {
++			last_cb_ms = now;
++			mixer->event_handler(mixer->event_handler_userdata);
++		}
++	}
+ 	return 0;
+ }
+ 
+@@ -75,9 +94,8 @@
+ 
+ 	/* To determine whether a control has a dB scale defined, we fetch the
+ 	 * dB scale limits and check that they are valid. */
+-	mixer->has_db_scale = (snd_mixer_selem_get_playback_dB_range(mixer->elem,
+-					&mixer->volume_min_value, &mixer->volume_max_value) == 0 &&
+-					mixer->volume_min_value < mixer->volume_max_value);
++	/* Force linear raw volume scale (0..255) for ALSA softvol controls */
++	mixer->has_db_scale = false;
+ 
+ 	/* For controls that lack a dB scale, we assume a simple linear scale
+ 	 * provided that we can obtain valid scale limits. */
+@@ -218,5 +236,16 @@
+ 		return -1;
+ 	}
+ 
++	static uint64_t last_led_ms = 0;
++	uint64_t now_ms = get_monotonic_ms();
++	last_set_volume_ms = now_ms;
++	if (now_ms - last_led_ms >= 80) {
++		last_led_ms = now_ms;
++		if (access("/bin/volume", X_OK) == 0) {
++			int rc = system("/bin/volume color -q >/dev/null 2>&1 &");
++			(void)rc;
++		}
++	}
++
+ 	return 0;
+ }

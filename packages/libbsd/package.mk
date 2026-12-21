@@ -12,9 +12,7 @@ preconfigure_package() {
 }
 
 configure_package() {
-	# LDFLAGS="${BUILD_LDFLAGS}" 
-
-	CC="${BUILD_CC}" CFLAGS="-Os" \
+	CC="${BUILD_CC}" CFLAGS="${BUILD_CFLAGS}" LDFLAGS="${BUILD_LDFLAGS}" \
 	   ./configure --prefix=${INSTALL_PREFIX} --build=${MACHTYPE} --host=${BUILD_TARGET}
 }
 

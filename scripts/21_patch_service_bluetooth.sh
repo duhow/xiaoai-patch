@@ -21,8 +21,14 @@ if [ "$SHA" = "f51dabcac09d6815356b85e43aab9884a36965a4" ]; then
   sed -i 's/sleep .*/return 0/' $FILE # stop mibt services
 
   # new bluealsa params, fix start
-  sed -i 's/"$PROG2".*/"$PROG2" 00:00:00:00:00:00 -v -D bluetooth --profile-a2dp/' $FILE
+  sed -i 's/"$PROG2".*/"$PROG2" 00:00:00:00:00:00 -v -D default -p A2DP --volume=mixer --mixer-device=default --mixer-control=$ALSA_MIXER/' $FILE
   AMOUNT=$(( $AMOUNT + 1 ))
+fi
+if [ -f "${FILE}" ]; then
+  sed -i 's|ALSA_MIXER=.*|ALSA_MIXER=mysoftvol|g' $FILE
+  sed -i 's|PROG1=/usr/bin/bluealsa|PROG1=/usr/bin/bluealsad|g' $FILE
+  sed -i 's|bluealsa --help|bluealsad --help|g' $FILE
+  sed -i 's/"$PROG2".*/"$PROG2" 00:00:00:00:00:00 -v -D default -p A2DP --volume=mixer --mixer-device=default --mixer-control=$ALSA_MIXER/' $FILE
 fi
 shasum $FILE
 

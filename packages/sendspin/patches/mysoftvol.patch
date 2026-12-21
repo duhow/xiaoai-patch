@@ -1,0 +1,90 @@
+--- a/src/alsa_sink.cpp
++++ b/src/alsa_sink.cpp
+@@ -20,6 +20,7 @@
+ #include <sendspin/client.h>
+ 
+ #include <poll.h>
++#include <unistd.h>
+ 
+ #include <algorithm>
+ #include <array>
+@@ -1035,10 +1036,14 @@
+ }
+ 
+ bool AlsaAudioSink::playback_dB_range_(snd_mixer_elem_t* elem, long& min, long& max) {
+-    if (!snd_mixer_selem_has_playback_volume(elem)) {
++    if (!snd_mixer_selem_has_playback_volume(elem) && !snd_mixer_selem_has_common_volume(elem)) {
+         return false;
+     }
+     if (snd_mixer_selem_get_playback_dB_range(elem, &min, &max) != 0) {
++        // Fallback for controls without TLV dB metadata (e.g. ALSA softvol)
++        if (snd_mixer_selem_get_playback_volume_range(elem, &min, &max) == 0 && max > min) {
++            return true;
++        }
+         return false;
+     }
+     // A control that mutes at its lowest step reports the mute sentinel; rebuild a real floor.
+@@ -1077,6 +1082,13 @@
+                 elem, static_cast<snd_mixer_selem_channel_id_t>(channel), &dB) == 0) {
+             return true;
+         }
++        long dummy_min = 0;
++        long dummy_max = 0;
++        if (snd_mixer_selem_get_playback_dB_range(elem, &dummy_min, &dummy_max) != 0 &&
++            snd_mixer_selem_get_playback_volume(
++                elem, static_cast<snd_mixer_selem_channel_id_t>(channel), &dB) == 0) {
++            return true;
++        }
+     }
+     return false;
+ }
+@@ -1119,6 +1131,10 @@
+     if (volume == 0) {
+         return min;  // the curve is -inf here; the floor is the closest a control can get
+     }
++    // Raw integer range (e.g. softvol 0..255 without centi-dB scale): map linearly
++    if (min >= 0 && max > min && max <= 65535) {
++        return min + static_cast<long>(std::lround((static_cast<double>(max - min) * volume) / 100.0));
++    }
+     // Amplitude (v/100)^1.5 is 30*log10(v/100) dB below max; the cubic curve doubles the slope.
+     const int slope = mixer_curve_slope_centi_dB(curve);
+     const double dB =
+@@ -1133,6 +1149,10 @@
+     if (dB >= max) {
+         return 100;
+     }
++    if (min >= 0 && max > min && max <= 65535) {
++        const double volume = (static_cast<double>(dB - min) * 100.0) / static_cast<double>(max - min);
++        return static_cast<uint8_t>(std::lround(std::clamp(volume, 1.0, 100.0)));
++    }
+     const int slope = mixer_curve_slope_centi_dB(curve);
+     const double volume = 100.0 * std::pow(10.0, static_cast<double>(dB - max) / slope);
+     // Above the floor is audible, so it never reads as the silent volume 0.
+@@ -1191,8 +1211,10 @@
+         return false;
+     }
+     if (snd_mixer_selem_set_playback_dB_all(this->mixer_elem_, dB, 0) < 0) {
+-        this->mixer_carries_volume_ = false;
+-        return false;
++        if (snd_mixer_selem_set_playback_volume_all(this->mixer_elem_, dB) < 0) {
++            this->mixer_carries_volume_ = false;
++            return false;
++        }
+     }
+     this->mixer_carries_volume_ = true;
+     // The read-back, not the request: ALSA rounds to the step, and our echo must match it.
+@@ -1202,6 +1224,14 @@
+     } else {
+         this->mixer_reported_dB_ = dB;
+     }
++    static int64_t last_led_ms = 0;
++    const int64_t now = mixer_now_ms();
++    if (now - last_led_ms >= 80 || !this->mixer_ramping_) {
++        last_led_ms = now;
++        if (access("/bin/volume", X_OK) == 0) {
++            std::system("/bin/volume color -q >/dev/null 2>&1 &");
++        }
++    }
+     return true;
+ }
+ 

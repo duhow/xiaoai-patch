@@ -5,7 +5,7 @@ PACKAGE_SRC="https://github.com/google/liblc3/archive/refs/tags/v${PACKAGE_VERSI
 make_package() {
 	make -j${MAKE_JOBS} \
 	  CC="${BUILD_CC}" CFLAGS="${BUILD_CFLAGS} -fPIC -std=c11 -mfloat-abi=hard" \
-		LDFLAGS="${BUILD_LDFLAGS} -nostartfiles -lm"
+		LDFLAGS="${BUILD_LDFLAGS} -shared -Wl,-soname,liblc3.so -nostartfiles -lm"
 }
 
 install_package() {

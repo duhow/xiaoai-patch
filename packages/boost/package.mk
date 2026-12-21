@@ -4,17 +4,23 @@ PACKAGE_VERSION="1.84.0"
 PACKAGE_SRC="https://sourceforge.net/projects/boost/files/boost/${PACKAGE_VERSION}/boost_${PACKAGE_VERSION//./_}.tar.gz/download"
 
 configure_package() {
-	./bootstrap.sh
-	wget https://raw.githubusercontent.com/powertechpreview/powertechpreview/master/Boost%20Patches/boost_1_70_cross.patch
-	patch -p1 < boost_1_70_cross.patch
-	echo "using gcc : arm : ${BUILD_CXX} : <compileflags>\"--sysroot=${STAGING_DIR} -I${STAGING_DIR}/${INSTALL_PREFIX}/${BUILD_TARGET}/include ${BUILD_CFLAGS}\" <linkflags>\"--sysroot=${STAGING_DIR} ${BUILD_LDFLAGS}\"  ;" > ./tools/build/src/user-config.jam
+	B2_CXX="g++" ./bootstrap.sh --with-toolset=gcc
+	echo "using gcc : arm : ${BUILD_CXX} : <compileflags>\"--sysroot=${STAGING_DIR} -I${STAGING_DIR}/${INSTALL_PREFIX}/${BUILD_TARGET}/include ${BUILD_CFLAGS}\" <linkflags>\"--sysroot=${STAGING_DIR} ${BUILD_LDFLAGS}\" ;" > ./tools/build/src/user-config.jam
 }
-	
+
 install_package() {
 	./b2 install toolset=gcc-arm \
-		--architecture=arm \
+		architecture=arm \
+		abi=aapcs \
+		address-model=32 \
+		binary-format=elf \
+		target-os=linux \
 		--without-python \
 		--without-context \
+		--without-coroutine \
+		--without-fiber \
+		--without-cobalt \
+		--without-stacktrace \
 		--variant=release \
 		--prefix=${STAGING_DIR}/${INSTALL_PREFIX} \
 		-j${MAKE_JOBS}

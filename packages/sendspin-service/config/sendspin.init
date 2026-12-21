@@ -1,0 +1,60 @@
+#!/bin/sh /etc/rc.common
+# Copyright (C) 2026 OpenWrt.org
+
+START=96
+USE_PROCD=1
+
+PROG=sendspin-cli
+CONF=/data/sendspin-cli.conf
+STATE_DIR=/data/sendspin
+LOG_FILE=/tmp/sendspin.log
+
+start_service() {
+	if [ ! -f "${CONF}" ]; then
+		cp /etc/sendspin-cli.conf "${CONF}"
+	fi
+
+	# Не запускать сервис, если в конфиге не указан server
+	if ! grep -Eq '^[[:space:]]*server[[:space:]]*=[[:space:]]*[^[:space:]#]+' "${CONF}"; then
+		return 0
+	fi
+
+	mkdir -p "${STATE_DIR}"
+
+	# Инициализируем ALSA softvol контрол mysoftvol перед запуском плеера
+	if ! amixer -c 0 sget mysoftvol >/dev/null 2>&1; then
+		aplay -D default -f S16_LE -r 48000 -c 2 -d 1 /dev/zero >/dev/null 2>&1 || true
+	fi
+
+	[ -z "${PLAYER_NAME}" ] && PLAYER_NAME="$(hostname 2>/dev/null || cat /proc/sys/kernel/hostname)"
+
+	procd_open_instance sendspin
+	procd_set_param command /bin/sh -c "
+		rm -f '${LOG_FILE}'
+		/usr/bin/${PROG} \
+			--config '${CONF}' \
+			-n '${PLAYER_NAME}' \
+			--state-dir '${STATE_DIR}' \
+			--control-socket /var/run/sendspin-cli.sock 2>&1 | \
+		awk '
+			/Pairing token|Pairing code|Pairing started|Pairing withdrawn|Paired with server|Connected server is|Connecting to|Disconnected|Connection admitted|^[WE] / {
+				if (++n > 150) { close(\"${LOG_FILE}\"); system(\"tail -n 50 ${LOG_FILE} > ${LOG_FILE}.tmp && mv ${LOG_FILE}.tmp ${LOG_FILE}\"); n = 50; }
+				print \$0 >> \"${LOG_FILE}\";
+				fflush(\"${LOG_FILE}\");
+			}
+		'
+	"
+	procd_set_param respawn ${respawn_threshold:-3600} ${respawn_timeout:-5} ${respawn_retry:-0}
+	procd_set_param nice -10
+	procd_close_instance
+}
+
+stop_service() {
+	killall -9 "${PROG}" 2>/dev/null || true
+	rm -f /var/run/sendspin-cli.sock /var/run/sendspin-cli.sock.lock
+}
+
+reload_service() {
+	stop
+	start
+}

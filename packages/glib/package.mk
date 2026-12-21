@@ -5,53 +5,47 @@ PACKAGE_DEPENDS="libffi zlib"
 PACKAGE_USE_SEPARATE_BUILD_DIR="true"
 
 configure_package() {
-	PKG_CONFIG_LIBDIR="${BUILD_PKG_CONFIG_LIBDIR}" PKG_CONFIG_SYSROOT_DIR="${BUILD_PKG_CONFIG_SYSROOT_DIR}" \
-		meson setup --cross-file ${TOOLCHAIN_MESON} ${PACKAGE_SRC_DIR} \
+	TOOLCHAIN_DIR="${BUILD_DIR}/toolchain"
+	TOOLCHAIN_MESON="${TOOLCHAIN_DIR}/config/meson-cross-file.txt"
+
+	mkdir -p "${PACKAGE_BUILD_DIR}/compat_inc"
+    printf "#include <locale.h>\n" > "${PACKAGE_BUILD_DIR}/compat_inc/xlocale.h"
+
+
+	local opt_flags="-ffunction-sections -fdata-sections"
+	local common_flags="--sysroot=${STAGING_DIR} -I${PACKAGE_BUILD_DIR}/compat_inc -isystem ${STAGING_DIR}/usr/include ${BUILD_ARCH_FLAGS} ${opt_flags}"
+	local link_flags="--sysroot=${STAGING_DIR} -L${STAGING_DIR}/lib -L${STAGING_DIR}/usr/lib -Wl,--rpath-link=${STAGING_DIR}/lib -Wl,--rpath-link=${STAGING_DIR}/usr/lib -Wl,--gc-sections -Wl,-rpath,${INSTALL_PREFIX}/${BUILD_TARGET}/lib:${INSTALL_PREFIX}/lib"
+
+
+	PKG_CONFIG_LIBDIR="${BUILD_PKG_CONFIG_LIBDIR}" \
+	PKG_CONFIG_SYSROOT_DIR="${BUILD_PKG_CONFIG_SYSROOT_DIR}" \
+	meson setup --cross-file "${TOOLCHAIN_MESON}" "${PACKAGE_SRC_DIR}" \
 		_build \
-		--prefix=${INSTALL_PREFIX} -Dlibmount=disabled -Dinstalled_tests=false
-}
-
-premake_package() {
-	# FIXME this build is unstable, as it uses mixed libs from ARM and system.
-	# Some commands used to fix this:
-
-	echo_warning "setting a horrible hack to fix the build"
-
-	FILE_XLOCALE=${TOOLCHAIN_DIR}/${BUILD_TARGET}/libc/usr/include/xlocale.h
-	FILE_LIBRESOLV=${TOOLCHAIN_DIR}/${BUILD_TARGET}/libc/lib/libresolv.so.2
-
-	mv ${FILE_XLOCALE} ${FILE_XLOCALE}.bak
-	ln -s ${STAGING_DIR}/usr/include/locale.h ${FILE_XLOCALE}
-
-	mv ${FILE_LIBRESOLV} ${FILE_LIBRESOLV}.bak
-	ln -s ${STAGING_DIR}/lib/libresolv.so.2 ${FILE_LIBRESOLV}
+		--prefix="${INSTALL_PREFIX}" \
+		--buildtype=minsize \
+		-Dstrip=true \
+		-Dlibmount=disabled \
+		-Dinstalled_tests=false \
+		-Dtests=false \
+		-Dc_args="${common_flags}" \
+		-Dcpp_args="${common_flags}" \
+		-Dc_link_args="${link_flags}" \
+		-Dcpp_link_args="${link_flags}"
 }
 
 make_package() {
-	ninja -k 0 -C _build
-	EXITCODE=$?
-
-	echo_info "undoing toolchain changes"
-
-	rm ${FILE_XLOCALE}
-	mv ${FILE_XLOCALE}.bak ${FILE_XLOCALE}
-
-	rm ${FILE_LIBRESOLV}
-	mv ${FILE_LIBRESOLV}.bak ${FILE_LIBRESOLV}
-
-	return ${EXITCODE}
+	ninja -j"${MAKE_JOBS}" -C _build
 }
 
 install_package() {
-	DESTDIR=${STAGING_DIR} ninja -C _build install
+	DESTDIR="${STAGING_DIR}" ninja -C _build install
 }
 
 postinstall_package() {
-	rm -rvf ${STAGING_DIR}/usr/share/gdb
-	rm -rvf ${STAGING_DIR}/usr/share/glib-2.0/codegen
+	rm -rvf "${STAGING_DIR}/usr/share/gdb"
+	rm -rvf "${STAGING_DIR}/usr/share/glib-2.0/codegen"
 
-	# /usr/share/gdb/auto-load/usr/lib/libgobject-2.0.so.0.6702.0-gdb.py
-  for FILE in gio gio-querymodules gobject-query gresource gsettings gtester gtester-report gapplication ; do
-    rm -vf ${STAGING_DIR}/usr/bin/${FILE}
-  done
+	for FILE in gio gio-querymodules gobject-query gresource gsettings gtester gtester-report gapplication ; do
+		rm -vf "${STAGING_DIR}/usr/bin/${FILE}"
+	done
 }

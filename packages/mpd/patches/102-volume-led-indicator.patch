@@ -1,0 +1,31 @@
+--- a/src/mixer/plugins/AlsaMixerPlugin.cxx
++++ b/src/mixer/plugins/AlsaMixerPlugin.cxx
+@@ -23,6 +23,10 @@
+ 
+ #include <fmt/format.h>
+ 
++#include <chrono>
++#include <cstdlib>
++#include <unistd.h>
++
+ #include <iterator> // for std::back_inserter()
+ #include <stdexcept>
+ #include <string>
+@@ -412,6 +416,17 @@
+ 
+ 	desired_volume = volume;
+ 	resulting_volume = GetPercentVolume();
++
++	static int64_t last_led_ms = 0;
++	const auto now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++		std::chrono::steady_clock::now().time_since_epoch()).count();
++	if (now_ms - last_led_ms >= 80) {
++		last_led_ms = now_ms;
++		if (access("/bin/volume", X_OK) == 0) {
++			int rc = std::system("/bin/volume color -q >/dev/null 2>&1 &");
++			(void)rc;
++		}
++	}
+ }
+ 
+ const MixerPlugin alsa_mixer_plugin = {

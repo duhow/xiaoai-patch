@@ -54,13 +54,12 @@ HUSH=n
 "
 
 configure_package() {
-	CC=${BUILD_CC} make defconfig CROSS_COMPILE=${BUILD_TARGET}- CFLAGS="${BUILD_CFLAGS}" CXXFLAGS="${BUILD_CFLAGS}" \
-	     CPPFLAGS="${BUILD_CFLAGS}" LDFLAGS="${BUILD_LDFLAGS}"
+	env -u LDFLAGS -u CFLAGS -u CPPFLAGS -u LIBRARY_PATH \
+		make defconfig CROSS_COMPILE=${BUILD_TARGET}- HOSTCC=gcc HOSTCXX=g++ HOSTCFLAGS="" HOSTLDFLAGS=""
 }
 
 premake_package() {
 	echo_info "configuring additional functions"
-	# https://busybox.net/FAQ.html#touch_config
 	sleep 1
 
 	echo "${BUSYBOX_CONFIG}" | while read -r LINE; do
@@ -71,7 +70,7 @@ premake_package() {
 		fi
 
 		CONFIG_LINE="CONFIG_${CFG_KEY}=${CFG_VAL}"
-	  sed -i "/CONFIG_${CFG_KEY}=/c\\${CONFIG_LINE}" .config
+		sed -i "/CONFIG_${CFG_KEY}=/c\\${CONFIG_LINE}" .config
 		if ! grep -q "${CONFIG_LINE}" .config; then
 			echo ${CONFIG_LINE} >> .config
 		fi
@@ -79,11 +78,15 @@ premake_package() {
 	sleep 1
 
 	sed -i "/CONFIG_PREFIX/c\CONFIG_PREFIX=\"${STAGING_DIR}\"" .config
+	sed -i "/CONFIG_SYSROOT/c\CONFIG_SYSROOT=\"${STAGING_DIR}\"" .config
 	sleep 1
 }
 
 make_package() {
-	CC=${BUILD_CC} make -j${MAKE_JOBS} CROSS_COMPILE=${BUILD_TARGET}-
+	env -u LDFLAGS -u CFLAGS -u CPPFLAGS -u LIBRARY_PATH \
+		make -j${MAKE_JOBS} CROSS_COMPILE=${BUILD_TARGET}- \
+		HOSTCC=gcc HOSTCXX=g++ HOSTCFLAGS="" HOSTLDFLAGS="" \
+		EXTRA_CFLAGS="${BUILD_CFLAGS}" EXTRA_LDFLAGS="${BUILD_LDFLAGS}"
 }
 
 install_package() {
@@ -92,7 +95,6 @@ install_package() {
 }
 
 postinstall_package() {
-	# we don't need init, as it would replace default openwrt init ELF!
 	rm -f ${STAGING_DIR}/sbin/init
 
 	for NAME in base64 bc dos2unix ftpd httpd ip ipaddr lsof nbd-client nproc \
@@ -105,4 +107,3 @@ postinstall_package() {
 		ln -vsf /bin/busybox ${STAGING_DIR}/usr/bin/${NAME}
 	done
 }
-

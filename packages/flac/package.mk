@@ -14,6 +14,7 @@ configure_package() {
 	   CXXFLAGS="${BUILD_CFLAGS}" CPPFLAGS="${BUILD_CFLAGS}" LDFLAGS="${BUILD_LDFLAGS}" \
 	   PKG_CONFIG_LIBDIR="${BUILD_PKG_CONFIG_LIBDIR}" PKG_CONFIG_SYSROOT_DIR="${BUILD_PKG_CONFIG_SYSROOT_DIR}" \
 	   ./configure --prefix=${INSTALL_PREFIX} --build=${MACHTYPE} --host=${BUILD_TARGET} \
+	   --with-ogg="${STAGING_DIR}${INSTALL_PREFIX}" \
 	   --disable-cpplibs --disable-doxygen-docs --disable-oggtest --disable-programs --disable-examples
 }
 

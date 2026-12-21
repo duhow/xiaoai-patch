@@ -107,3 +107,18 @@ echo "[*] Deleting Xiaomi hotword detection model"
 for NAME in xiaomi sai horizon mipns; do
   rm -rvf $ROOTFS/usr/share/$NAME
 done
+
+echo "[*] Cleaning toolchain headers, debug scripts and obsolete libs"
+rm -rvf $ROOTFS/usr/arm-none-linux-gnueabihf
+rm -rvf $ROOTFS/usr/share/gcc-*
+rm -vf $ROOTFS/usr/lib/libstdc++.so.6.0.24
+rm -vf $ROOTFS/usr/lib/libstdc++.so.6.0.32-gdb.py
+rm -vf $ROOTFS/usr/lib/libupnpp.so.1.0.4
+rm -vf $ROOTFS/usr/lib/libasan.so*
+rm -rvf $ROOTFS/usr/lib/python3.9/test \
+        $ROOTFS/usr/lib/python3.9/unittest \
+        $ROOTFS/usr/lib/python3.9/idlelib \
+        $ROOTFS/usr/lib/python3.9/tkinter \
+        $ROOTFS/usr/lib/python3.9/ensurepip \
+        $ROOTFS/usr/lib/python3.9/lib2to3 \
+        $ROOTFS/usr/lib/python3.9/pydoc_data

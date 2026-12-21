@@ -37,29 +37,84 @@ is_button_pressed() {
 }
 
 toggle_play_songs() {
-# if bluetooth playing, only play/pause there.
-# otherwise apply to MPC
+  LAST_FILE="/tmp/last_player"
+  BT_PLAYER=""
+  BT_STATUS=""
+  MPC_STATE=""
+  SP_STATE=""
+  AP_STATE=""
 
-  if command_exists bluetoothctl; then
-    BT_STATUS=$(timeout 1 bluetoothctl player.show | grep -i status | awk '{print $2}')
+  # 1. Собираем актуальные статусы всех 4 плееров
+   if command_exists dbus-send; then
+    BT_PLAYER=$(dbus-send --system --print-reply --dest=org.bluez / org.freedesktop.DBus.ObjectManager.GetManagedObjects 2>/dev/null | awk -F'"' '/\/org\/bluez\/hci0\/dev_.*\/player[0-9]+/ {print $2; exit}')
+    if [ -n "$BT_PLAYER" ]; then
+      BT_STATUS=$(dbus-send --system --print-reply --dest=org.bluez "$BT_PLAYER" org.freedesktop.DBus.Properties.Get string:"org.bluez.MediaPlayer1" string:"Status" 2>/dev/null | awk -F'"' '/string "(playing|paused|stopped)"/ {print $2; exit}')
+    fi
 
-    if [ -n "$BT_STATUS" ]; then
-      [ "$BT_STATUS" = "playing" ] && bluetoothctl player.pause
-      [ "$BT_STATUS" = "paused" ] && bluetoothctl player.play
-      exit
+    if pgrep -x shairport-sync >/dev/null; then
+      if dbus-send --system --print-reply --dest=org.gnome.ShairportSync \
+        /org/gnome/ShairportSync org.freedesktop.DBus.Properties.Get \
+        string:"org.gnome.ShairportSync" string:"Active" 2>/dev/null | grep -q 'boolean true'; then
+        AP_STATE="playing"
+      else
+        AP_STATE="paused"
+      fi
     fi
   fi
 
   if command_exists mpc; then
-    if mpc status | grep -qE '^\[playing\]|\[paused\]' ; then
-      mpc toggle
-      exit
+    if mpc status 2>/dev/null | grep -q '^\[playing\]'; then
+      MPC_STATE="playing"
+    elif mpc status 2>/dev/null | grep -q '^\[paused\]'; then
+      MPC_STATE="paused"
     fi
   fi
 
-  if command_exists dbus-send && command_exists shairport-sync; then
-    dbus-send --system --type=method_call --dest=org.gnome.ShairportSync '/org/gnome/ShairportSync' org.gnome.ShairportSync.RemoteControl.PlayPause
+  if command_exists sendspin-cli && [ -S /var/run/sendspin-cli.sock ]; then
+    SP_STATE=$(sendspin-cli status-kv --control-socket /var/run/sendspin-cli.sock 2>/dev/null | grep '^state=' | cut -d= -f2)
   fi
+
+  # 2. ПРОХОД 1: Если хоть кто-то играет — ставим на паузу ТОЛЬКО играющих
+  PAUSED_ANY=0
+  if [ "$BT_STATUS" = "playing" ] && [ -n "$BT_PLAYER" ]; then
+    dbus-send --system --type=method_call --dest=org.bluez "$BT_PLAYER" org.bluez.MediaPlayer1.Pause >/dev/null 2>&1
+    echo "bt" > "$LAST_FILE"
+    PAUSED_ANY=1
+  fi
+  if [ "$MPC_STATE" = "playing" ]; then
+    mpc pause >/dev/null 2>&1
+    echo "mpd" > "$LAST_FILE"
+    PAUSED_ANY=1
+  fi
+  if [ "$SP_STATE" = "playing" ]; then
+    sendspin-cli pause --control-socket /var/run/sendspin-cli.sock >/dev/null 2>&1
+    echo "sendspin" > "$LAST_FILE"
+    PAUSED_ANY=1
+  fi
+  if [ "$AP_STATE" = "playing" ]; then
+    dbus-send --system --type=method_call --dest=org.gnome.ShairportSync \
+      '/org/gnome/ShairportSync' org.gnome.ShairportSync.RemoteControl.Pause >/dev/null 2>&1
+    echo "airplay" > "$LAST_FILE"
+    PAUSED_ANY=1
+  fi
+  [ "$PAUSED_ANY" = "1" ] && exit 0
+
+  # 3. ПРОХОД 2: Никто не играет — запускаем того, кого поставили на паузу последним
+  LAST=$(cat "$LAST_FILE" 2>/dev/null)
+  case "$LAST" in
+    bt)       [ "$BT_STATUS" = "paused" ] && [ -n "$BT_PLAYER" ] && dbus-send --system --type=method_call --dest=org.bluez "$BT_PLAYER" org.bluez.MediaPlayer1.Play >/dev/null 2>&1 && exit 0 ;;
+    mpd)      [ "$MPC_STATE" = "paused" ] && mpc play >/dev/null 2>&1 && exit 0 ;;
+    sendspin) [ "$SP_STATE" = "paused" ]  && sendspin-cli play --control-socket /var/run/sendspin-cli.sock >/dev/null 2>&1 && exit 0 ;;
+    airplay)  [ "$AP_STATE" = "paused" ]  && dbus-send --system --type=method_call --dest=org.gnome.ShairportSync \
+                '/org/gnome/ShairportSync' org.gnome.ShairportSync.RemoteControl.Play >/dev/null 2>&1 && exit 0 ;;
+  esac
+
+  # 4. Фоллбэк (если /tmp/last_player пуст)
+  [ "$BT_STATUS" = "paused" ] && [ -n "$BT_PLAYER" ] && dbus-send --system --type=method_call --dest=org.bluez "$BT_PLAYER" org.bluez.MediaPlayer1.Play >/dev/null 2>&1 && exit 0
+  [ "$SP_STATE" = "paused" ]  && sendspin-cli play --control-socket /var/run/sendspin-cli.sock >/dev/null 2>&1 && exit 0
+  [ "$MPC_STATE" = "paused" ] && mpc play >/dev/null 2>&1 && exit 0
+  [ "$AP_STATE" = "paused" ]  && dbus-send --system --type=method_call --dest=org.gnome.ShairportSync \
+    '/org/gnome/ShairportSync' org.gnome.ShairportSync.RemoteControl.Play >/dev/null 2>&1 && exit 0
 }
 
 say() { speak -v en "$1"; }
