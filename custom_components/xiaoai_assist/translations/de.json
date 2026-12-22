@@ -1,0 +1,19 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Xiaoai-Lautsprecher hinzufügen",
+        "description": "Richte deinen Xiaomi Smart Speaker für die Verwendung mit Home Assistant ein.",
+        "data": {
+          "host": "Hostname oder IP-Adresse",
+          "port": "Port"
+        }
+      },
+      "zeroconf_confirm": {
+        "title": "Xiaoai-Lautsprecher gefunden",
+        "description": "Möchtest du {name} einrichten?"
+      }
+    }
+  }
+}
