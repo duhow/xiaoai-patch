@@ -1,0 +1,3 @@
+#!/system/bin/sh
+# de-Google: cast launcher neutered (HA project). Revert: restore /chrome.ro/cast_cli
+exit 0
