@@ -2,17 +2,19 @@
 
 Scripted version of the [manual setup](../stock-firmware-home-assistant.md). It turns a Xiaomi
 Mi Smart Speaker **L09G** (Global / Google Assistant, Amlogic A113X) into a local Home Assistant
-voice satellite and Music Assistant player **without reflashing**. Everything goes into the
-firmware's own writable overlay and `/data`, so it can be removed again
-([`restore-stock.sh`](#going-back-to-the-google-firmware)).
+voice satellite and Music Assistant player. It **needs root over UART**
+([`SERIAL-BOOTSTRAP.md`](SERIAL-BOOTSTRAP.md)), **but no reflashing**: the firmware partitions are
+never written. Everything goes into the firmware's own writable overlay and `/data`, so it can be
+removed again ([`restore-stock.sh`](#going-back-to-the-google-firmware)).
 
 Made for stock firmware `1.52.56` (`firmware_build_number` **138277**). Developed on two units.
 
 > [!WARNING]
 > This needs a root shell over UART ([`SERIAL-BOOTSTRAP.md`](SERIAL-BOOTSTRAP.md)) and you can
-> brick the speaker. **Dump every MTD partition first.** Do **not** try to read or back up the
-> button microcontroller on I2C `1-000a` (MSP430): a wrong BSL password mass-erases it, and there
-> is no image to restore it from.
+> brick the speaker. **Dump every MTD partition first** and keep verified copies off the speaker
+> ([how](SERIAL-BOOTSTRAP.md#step-3---back-up-the-flash-then-run-the-installer)). Do **not** try
+> to read or back up the button microcontroller on I2C `1-000a` (MSP430): a wrong BSL password
+> mass-erases it, and there is no image to restore it from.
 
 ## What's included
 

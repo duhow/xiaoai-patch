@@ -73,9 +73,37 @@ such file or directory"). And create the `/cache` mountpoint before mounting:
     /sbin/busybox sync
     /sbin/busybox reboot -f   # from the rdinit shell, reboot -f works
 
-## Step 3 - reboot, find the unit, run the installer over the network
+## Step 3 - back up the flash, then run the installer
 The unit boots normally, joins your Wi-Fi, and listens on `telnet <ip> 2323`
-(root). Then from your workstation:
+(root).
+
+**Back up every MTD partition first.** The kit never writes them, but a backup is
+what you restore from if anything else goes wrong. Keep it on your workstation:
+a copy on the speaker's own flash is not a backup. Total size is about 250 MB:
+
+    mtd0 bootloader 2M | mtd1 tpl 8M | mtd2 recovery 10M | mtd3 boot 12M
+    mtd4 system 16M | mtd5 chrome 68M | mtd6 factory 4M | mtd7 data 130M
+
+`/tmp` is too small, so stream each one over the network. One partition at a time:
+
+    # (workstation) start a listener, then run the unit side
+    nc -l 9000 > mtd0.bin
+    # (unit via telnet) the nodes are under /dev/mtd/ in a normal boot
+    /sbin/busybox nanddump -f - /dev/mtd/mtd0 | /sbin/busybox nc <ws> 9000   # <ws> = workstation IP
+    /sbin/busybox nanddump -f - /dev/mtd/mtd0 | /sbin/busybox sha256sum
+    # (workstation) must print the same hash as the unit, and the file size must
+    # match /proc/mtd; if not, dump that partition again
+    sha256sum mtd0.bin
+
+Repeat for `mtd1` to `mtd7`, then write the hashes to a `SHA256SUMS` file next to
+the images. Check them again (`sha256sum -c SHA256SUMS`) on any copy before you
+rely on it. `mtd7` (data) is mounted while you dump it, so its image is only a
+best-effort copy; the others are not written during normal use.
+
+`mtd6` (factory) and `mtd7` (data) hold the unit's serial numbers, device-specific data and your
+Wi-Fi password. Keep the images private.
+
+Then from your workstation:
 
     # push the kit (telnet has no file transfer). Serve payload.tgz (from ./fetch.sh) + install.sh
     # over HTTP from your workstation and wget them on the unit; push the secret-
