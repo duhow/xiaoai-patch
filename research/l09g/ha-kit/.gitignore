@@ -1,0 +1,5 @@
+downloads/
+build/
+payload.tgz
+payload.tgz.sha256
+install.conf

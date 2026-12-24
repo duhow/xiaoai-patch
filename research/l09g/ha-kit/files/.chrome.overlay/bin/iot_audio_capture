@@ -1,0 +1,2 @@
+#!/system/bin/sh
+exec sleep 2147483647

@@ -1,0 +1,46 @@
+# install.conf - settings for install.sh. Copy to install.conf and edit.
+# KEY=value, one per line, no quotes. This file will hold secrets: keep it mode 600
+# and never commit or share your filled-in copy.
+
+# Shown in Home Assistant / Music Assistant. Make it unique per speaker.
+SPEAKER_NAME=Living Room Speaker
+
+# Home Assistant base URL (required; the setup portal can change it later).
+HA_URL=http://<home-assistant-ip>:8123
+
+# HA long-lived access token (Profile -> Security -> Long-lived access tokens).
+# Needed for music ducking and light-bar status. Blank = set it later in the portal.
+HA_TOKEN=
+
+# MQTT broker (required) - light bar, mic mute and wake-word controls use it.
+MQTT_HOST=<mqtt-broker-ip>
+MQTT_PORT=1883
+# Blank = set the login later in the portal.
+MQTT_USER=
+MQTT_PASS=
+
+# Music Assistant / LMS server address. Blank = Squeezelite auto-discovers it.
+MUSIC_SERVER=
+
+# Wi-Fi. Leave WIFI_SSID blank to set Wi-Fi from the setup hotspot instead.
+WIFI_SSID=
+WIFI_PSK=
+# Two-letter regulatory country code for Wi-Fi channels.
+WIFI_COUNTRY=US
+
+# Your SSH PUBLIC key (one line, e.g. "ssh-ed25519 AAAA... you@pc"). Required:
+# the speaker allows key-only root SSH on port 2222.
+SSH_AUTHORIZED_KEY=
+
+# Optional music ducking extras (entity ids in your HA):
+#   DUCK_GROUP: a Music Assistant sync group that contains this speaker. If the
+#     group is playing, every member is ducked, so a stereo pair stays balanced.
+#   VOLUME_AUTOMATION: an automation that handles a voice "set volume to N"
+#     command. If it fired during the interaction, the old volume isn't restored.
+DUCK_GROUP=
+VOLUME_AUTOMATION=
+
+# Optional: this speaker's assist_satellite entity in HA, if it is not
+# assist_satellite.<speaker_name_in_lowercase_with_underscores> (for example
+# after a rename, or a "_2" duplicate). Music ducking watches this entity.
+SATELLITE_ENTITY=

@@ -9,6 +9,10 @@ Google Assistant) into a local Home Assistant device **without reflashing**:
 - **Squeezelite** media player (works with Music Assistant / LMS)
 - Light bar, buttons and mic-mute switch usable from Home Assistant
 
+> [!TIP]
+> For a scripted install of all this (plus on-device wake word, echo cancellation and a setup
+> portal), see the [install kit](ha-kit/).
+
 > [!IMPORTANT]
 > This is **not** a xiaoai-patch build. The xiaoai-patch tooling still does not produce an image for
 > the L09G. Everything below runs on top of the original Google Cast firmware, using the writable
@@ -335,10 +339,23 @@ The current mute state is in `/sys/bus/i2c/devices/1-000a/mute_status` (`0` = mi
 running and does no harm. Structures are 16 bytes from a 32-bit process
 (`struct.unpack("llHHi", ...)`).
 
-## On-device wake word: not available yet
+## On-device wake word
 
 The microWakeWord TFLite library published for armv7 (`pymicro-wakeword`) needs **glibc 2.34** and
 **GLIBCXX 3.4.30**. The firmware has glibc 2.27 and no compiler, and `pymicro-features` / `numpy`
-have no matching armv7 builds. Running it on the speaker would need cross-compiling and shipping a
-private newer glibc/libstdc++. Until then, wake word detection runs on a server, and the
-microphone streams to it continuously (16 kHz mono S16 ≈ 32 KB/s).
+have no matching armv7 builds.
+
+The [install kit](ha-kit/) solves this with `mww_wake`, a small static C++ program built from
+TensorFlow Lite Micro and the same audio frontend (source and Docker build in
+[`ha-kit/tools/mww_wake`](ha-kit/tools/mww_wake)). It is used as wyoming-satellite's
+`--wake-command`, needs about 3 % of one core, and gives the same detections as the Python
+reference. Without it, wake word detection runs on a server and the microphone streams to it
+continuously (16 kHz mono S16 ≈ 32 KB/s).
+
+## Install kit
+
+[`ha-kit/`](ha-kit/) scripts everything on this page, plus on-device wake word, echo
+cancellation, music ducking, a setup portal (Wi-Fi hotspot with a web page for Wi-Fi, Home
+Assistant and MQTT settings) and Home Assistant controls over MQTT. A script on your computer
+downloads the parts from upstream, checks them, and builds the payload; `install.sh` sets up the
+speaker, and `restore-stock.sh` removes it again.
