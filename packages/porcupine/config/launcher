@@ -166,6 +166,23 @@ intent_run(){
   fi
 }
 
+# L06A microphone setup. Must run BEFORE RECORD_COMMAND is built so that
+# RECORDING_CHANNEL and SOX_SILENCE_ARGS actually take effect. The stock
+# firmware only initialises the mic for LX06, so on L06A capture is silent.
+MODEL=$(uci -c /usr/share/mico get version.version.HARDWARE)
+if [ "${MODEL}" = "L06A" ]; then
+  # L06A uses the same 8-mic PDM array as the LX06.
+  amixer sset 'pdm dclk' 'pdm dclk 3.072m, support 8k/16k/32k/48k'
+  # but its mic is far quieter, so use full HCIC gain instead of shift -0x4.
+  amixer sset 'HCIC shift gain from coeff' 'keep with coeff'
+  RECORDING_CHANNEL=8
+  # Skip the ~0.3s mic-open transient, capture a fixed 4s, then boost +30dB.
+  # (The stock silence stop-period "0.5" is malformed and truncates capture.)
+  SOX_SILENCE_ARGS="1 0.1 1% trim 0.3 4 gain 30"
+  # The quiet mic also misses the wake word, so raise Porcupine sensitivity.
+  SENSITIVITY="0.85"
+fi
+
 which arecord &>/dev/null && {
   RECORD_COMMAND="arecord -N -D$MIC -d $TIME -f S16_LE -c $RECORDING_CHANNEL -r $RECORDING_RATE -"
 }
